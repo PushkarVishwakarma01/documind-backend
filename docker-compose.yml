@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: documind
+      POSTGRES_USER: documind
+      POSTGRES_PASSWORD: documind
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documind"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rag-service:
+    build: ./rag-service
+    environment:
+      DATABASE_URL: postgresql://documind:documind@postgres:5432/documind
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/documind
+      DB_USER: documind
+      DB_PASSWORD: documind
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-this-must-be-at-least-32-bytes}
+      RAG_SERVICE_URL: http://rag-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rag-service:
+        condition: service_started
+
+volumes:
+  pgdata:
